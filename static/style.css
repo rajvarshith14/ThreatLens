@@ -72,3 +72,4 @@ th{color:var(--muted)}#view{margin-top:16px}
 #smoothBar small{flex:1 1 200px}
 #smoothToggle[aria-pressed=true]{color:var(--mint)}
 @media(max-width:650px){.smooth #hud{display:none}#smoothRate,#insetLabel{font-size:10px}}
+#deviceBoxes{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}

@@ -9,14 +9,16 @@ from collections import deque
 import cv2
 from . import LITE
 from .store import now
+from .capture import LatestCapture
 
-DEFAULTS = dict(camera=0, width=640, size=416, confidence=.4, weapon=.4, stride=1,
+DEFAULTS = dict(camera=0, width=640, size=320, confidence=.4, weapon=.4, stride=1,
+                scan_interval=.5,
                 device='cpu', overlay=True, boxes=True, labels=True, ids=True,
                 blur=True, protected=True, pose=True, zone=False, left=10, top=10,
                 right=90, bottom=90, dwell=30, crowd=5, hold=1.0, unattended=45,
                 pre=3, post=4, cooldown=10, retention=30, speed=.45, classes='',
                 strikes=True,strike_speed=1.65,specialist=True,weapon_hold=.25)
-LIMITS = dict(strike_speed=(.5,6),weapon_hold=(.05,10),camera=(0,15),width=(320,1920),size=(224,1280),confidence=(.1,.99),
+LIMITS = dict(scan_interval=(0,1),strike_speed=(.5,6),weapon_hold=(.05,10),camera=(0,15),width=(320,1920),size=(224,1280),confidence=(.1,.99),
               weapon=(.1,.99),stride=(1,10),dwell=(1,7200),crowd=(1,500),
               hold=(.1,30),unattended=(1,7200),pre=(0,20),post=(0,30),
               cooldown=(1,600),retention=(1,3650),speed=(.01,5),
@@ -51,19 +53,13 @@ def camera(index, width):
     for backend in (cv2.CAP_ANY, cv2.CAP_DSHOW):
         cap = cv2.VideoCapture(index, backend)
         if cap.isOpened():
+            cap.set(cv2.CAP_PROP_BUFFERSIZE,1)
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, int(width * .75))
             if cap.grab():
                 return cap
         cap.release()
     raise OSError(f'Camera {index} unavailable. Check camera permissions or close other camera apps.')
-
-
-def frame_for_warmup(cap):
-    ok,frame = cap.read()
-    if not ok:
-        raise OSError('Video read failure')
-    return frame
 
 
 class Monitor:
@@ -125,11 +121,10 @@ class Monitor:
                 raise ValueError('Missing or invalid video frame rate')
             s.update(duration=count/rate if count else 0, status='Connected')
             self.db.system(s['source'] + ' connected')
+            if live:
+                cap=LatestCapture(cap,self.halt,bool(self.browser))
             engine = AdvancedEventSurveillanceEngine(c)
-            if live and not self.browser:
-                engine.process_frame(frame_for_warmup(cap), 0, c)
-                engine.reset()
-            s.update(ai='Ready', models=engine.models, classes=engine.classes)
+            s.update(ai='Ready', models=engine.models, classes=engine.classes,runtime=engine.runtime)
             evidence = Collector(self.db, c, s['source'], s['run'])
             ticks = deque(maxlen=30)
             origin = time.monotonic()
@@ -156,7 +151,18 @@ class Monitor:
                     self.halt.wait(.04)
                     continue
                 begin = time.monotonic()
-                if index % c['stride']:
+                if live:
+                    item=cap.newest()
+                    if item is None:
+                        continue
+                    stamp,frame=item
+                    if not frames:
+                        origin=stamp
+                    if index % c['stride']:
+                        index+=1
+                        continue
+                    ok=True
+                elif index % c['stride']:
                     ok, frame = cap.grab(), None
                 else:
                     ok, frame = cap.read()
@@ -167,13 +173,16 @@ class Monitor:
                         raise OSError('Camera disconnected' if live else 'Video read failure')
                     s.update(status='Ended')
                     break
-                t = time.monotonic()-origin if live else index/rate
+                t = stamp-origin if live else index/rate
                 index += 1
                 if frame is None:
                     continue
                 frames += 1
                 display = self.config
-                result = engine.process_frame(frame, t, display)
+                result = engine.process_frame(frame, t, display,live=live)
+                if live:
+                    s.update(capture_fps=cap.rate,dropped=cap.dropped,
+                             age_ms=round(1000*(time.monotonic()-stamp)))
                 with self.preview_changed:
                     self.jpeg = (result['preview'], result['protected'], display['blur'])
                     self.sequence += 1

@@ -6,6 +6,7 @@ const info=document.getElementById('smoothInfo')
 const rateLabel=document.getElementById('smoothRate')
 
 function closeSmooth(){
+ endDeviceBoxes()
  previewGeneration++
  smoothRun=''
  player.pause()
@@ -71,6 +72,7 @@ toggle.onclick=async()=>{
   toggle.textContent='Return to AI view'
   toggle.setAttribute('aria-pressed','true')
   measureDisplay(version)
+  if(stream)deviceBoxes(version)
  }catch(error){
   if(version===previewGeneration){
    closeSmooth()
@@ -79,3 +81,82 @@ toggle.onclick=async()=>{
  }finally{toggle.disabled=false}
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)closeSmooth()})
+
+let deviceWorker=null,deviceTimer,expiryTimer
+const overlay=document.getElementById('deviceBoxes')
+function endDeviceBoxes(){
+ clearTimeout(deviceTimer)
+ clearTimeout(expiryTimer)
+ deviceWorker?.terminate()
+ deviceWorker=null
+ overlay.hidden=true
+}
+function deviceBoxes(version){
+ const names=data.state.classes?.['yolov8n.onnx']||data.state.classes?.['yolov8n.pt']
+ if(!names){
+  if(version===previewGeneration)deviceTimer=setTimeout(()=>deviceBoxes(version),400)
+  return
+ }
+ const worker=new Worker('/static/detect-worker.js')
+ deviceWorker=worker
+ const ctx=overlay.getContext('2d')
+ let count=0,started=performance.now(),previousTime=-1
+ const failed=()=>{
+  if(deviceWorker!==worker)return
+  endDeviceBoxes()
+  info.textContent='On-device detection unavailable. Server analysis continues in the inset.'
+ }
+ worker.onerror=failed
+ async function submit(){
+  if(deviceWorker!==worker||version!==previewGeneration)return
+  if(player.readyState<2||player.paused||player.currentTime===previousTime||!data.config.overlay){
+   overlay.hidden=true
+   deviceTimer=setTimeout(submit,100)
+   return
+  }
+  try{
+   const stamp=performance.now()
+   previousTime=player.currentTime
+   const image=await createImageBitmap(player)
+   if(deviceWorker!==worker){image.close();return}
+   worker.postMessage({image,stamp,config:data.config},[image])
+  }catch{failed()}
+ }
+ worker.onmessage=({data:result})=>{
+  if(deviceWorker!==worker||version!==previewGeneration)return
+  if(result.error){failed();return}
+  if(result.ready){submit();return}
+  const now=performance.now()
+  const c=data.config
+  if(now-result.stamp<400&&c.overlay){
+   const w=player.videoWidth,h=player.videoHeight
+   if(overlay.width!==w||overlay.height!==h){overlay.width=w;overlay.height=h}
+   ctx.clearRect(0,0,w,h)
+   ctx.lineWidth=Math.max(2,w/380)
+   const font=Math.max(13,Math.round(w/42))
+   ctx.font='bold '+font+'px sans-serif'
+   for(const o of result.boxes){
+    const x=o.x*w,y=o.y*h
+    ctx.strokeStyle=ctx.fillStyle=o.name==='person'?'#64e8c6':'#72baff'
+    if(c.boxes)ctx.strokeRect(x,y,(o.r-o.x)*w,(o.b-o.y)*h)
+    const label=(c.labels?o.name+' '+Math.round(o.score*100)+'%':'')+(c.ids?' D'+o.id:'')
+    if(!label)continue
+    const len=ctx.measureText(label).width+8
+    const left=Math.min(x,w-len),top=Math.max(font+5,y)
+    ctx.fillRect(left,top-font-5,len,font+5)
+    ctx.fillStyle='#07191d';ctx.fillText(label,left+4,top-4)
+   }
+   overlay.hidden=false
+   clearTimeout(expiryTimer)
+   expiryTimer=setTimeout(()=>overlay.hidden=true,400)
+   count++
+  }else overlay.hidden=true
+  if(now-started>=1000){
+   info.textContent='Device YOLO '+(1000*count/(now-started)).toFixed(1)+' FPS · D IDs are local. Inset shows server analysis and alert tracks.'
+   started=now;count=0
+  }
+  deviceTimer=setTimeout(submit,Math.max(0,50-(now-result.stamp)))
+ }
+ info.textContent='Loading local YOLO for live boxes…'
+ worker.postMessage({init:true,names})
+}

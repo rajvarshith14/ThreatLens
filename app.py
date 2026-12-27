@@ -60,6 +60,10 @@ def headers(response):
     response.headers['X-Frame-Options']='DENY'
     response.headers['X-Content-Type-Options']='nosniff'
     response.headers['Content-Security-Policy']="default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'"
+    if request.path=='/static/detect-worker.js':
+        response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'"
+    if request.path.startswith('/static/ort/') or request.endpoint=='preview_model':
+        response.headers['Cache-Control']='private, max-age=86400'
     return response
 
 
@@ -245,6 +249,12 @@ def preview():
         return '',204
     return Response(pair[0 if pair[2] or (g.admin and not monitor.config['blur']) else 1],
                     mimetype='image/jpeg',headers={'X-Preview-Sequence':str(sequence)})
+
+
+@app.get('/preview-model.onnx')
+def preview_model():
+    admin()
+    return send_file(ROOT/'yolov8n.onnx',mimetype='application/octet-stream',conditional=True)
 
 
 @app.post('/source-view')

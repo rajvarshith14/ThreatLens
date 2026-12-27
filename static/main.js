@@ -155,6 +155,7 @@ async function tick(){
  $('empty').textContent=s.error||(s.status==='Stopped'?(page===2?'Select a recording above':'Start the webcam to monitor'):'Waiting for frames…')
  $('hud').hidden=!data.ready
  if(data.ready&&s.strike_rule&&s.people>=2&&s.frames>6&&s.fps>0&&s.fps<4)$('warning').textContent+=' Low frame rate may miss rapid motions. Try a recorded clip.'
+ if(data.ready&&s.live)$('hud').textContent+=' / '+s.capture_fps+' input FPS / '+s.age_ms+' ms processing / '+s.dropped+' dropped'
  if(data.ready)$('hud').textContent+=' / '+(s.poses||0)+' poses'+(s.strike_rule?' / Strike rule on':'')+(s.specialist?' / Gun + knife on':'')
  let show=data.ready
  $('empty').hidden=show;$('feed').hidden=!show
@@ -237,7 +238,7 @@ function performancePanel(){
 const table=rows=>rows.length?`<table><tr>${Object.keys(rows[0]).map(k=>`<th>${esc(k)}</th>`).join('')}</tr>${rows.map(r=>`<tr>${Object.values(r).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`:'<p>No records yet.</p>'
 function settings(){
  let c=data.config
- let fields=page===3?{confidence:'General confidence',weapon:'Knife / weapon confidence',weapon_hold:'Specialist confirmation (s)',strike_speed:'Arm speed (torso lengths/s)',classes:'Class filter, comma separated',hold:'Confirmation (s)',crowd:'Crowd size',dwell:'Loitering (s)',unattended:'Unattended (s)',speed:'Fast movement (units/s)',cooldown:'Cooldown (s)',left:'Zone left %',top:'Zone top %',right:'Zone right %',bottom:'Zone bottom %'}:page===10?{camera:'Camera index',width:'Capture width',size:'YOLO image size',stride:'Process every N frames',pre:'Pre-event (s)',post:'Post-event (s)',retention:'Retention (days)'}:{}
+ let fields=page===3?{confidence:'General confidence',weapon:'Knife / weapon confidence',scan_interval:'Live weapon scan interval (s, 0 = every frame)',weapon_hold:'Specialist confirmation (s)',strike_speed:'Arm speed (torso lengths/s)',classes:'Class filter, comma separated',hold:'Confirmation (s)',crowd:'Crowd size',dwell:'Loitering (s)',unattended:'Unattended (s)',speed:'Fast movement (units/s)',cooldown:'Cooldown (s)',left:'Zone left %',top:'Zone top %',right:'Zone right %',bottom:'Zone bottom %'}:page===10?{camera:'Camera index',width:'Capture width',size:'YOLO image size',stride:'Process every N frames',pre:'Pre-event (s)',post:'Post-event (s)',retention:'Retention (days)'}:{}
  let switches=page===3?{pose:'Pose analysis',strikes:'Possible strikes',specialist:'Gun and knife model',zone:'Restricted Zone A'}:page===8?{blur:'Mask preview',protected:'Save masked video copy'}:{}
  $('view').innerHTML=`<section><h2>${pages[page]}</h2><p>${page===8?'Raw snapshots and clips remain admin-only. Masked snapshots are always created. Automatic masking can miss faces.':'Changing processing settings stops the current source. Restart it to apply the new values.'}</p>
  <form id="preferences">${Object.entries(fields).map(([k,v])=>`<label>${v}<input name="${k}" type="${typeof c[k]==='number'?'number':'text'}" step="any" value="${esc(c[k])}"></label>`).join('')}

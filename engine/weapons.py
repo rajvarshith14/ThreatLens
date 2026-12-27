@@ -3,7 +3,7 @@ import hashlib
 from threading import Lock
 import cv2
 import numpy as np
-from . import ROOT
+from . import ROOT,CPU_THREADS
 
 NAME='tinylens.onnx'
 SHA='dee9596d514c7ccfe3f5af7e08d4155bd309802479415bf65dee0d8f7a895afa'
@@ -34,7 +34,8 @@ class Weapons:
                 raise ValueError('Unexpected tinylens.onnx file. Restore the supplied model.')
         import onnxruntime as ort
         opts=ort.SessionOptions()
-        opts.intra_op_num_threads=1
+        opts.intra_op_num_threads=CPU_THREADS
+        opts.add_session_config_entry('session.intra_op.allow_spinning','0')
         opts.inter_op_num_threads=1
         opts.enable_cpu_mem_arena=False
         return ort.InferenceSession(str(path),opts,providers=['CPUExecutionProvider'])

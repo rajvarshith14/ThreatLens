@@ -31,11 +31,14 @@ class Rules:
         self.frame = 0
         self.strikes = Strikes()
 
-    def update(self,t,tracks,poses,w,h):
+    def update(self,t,tracks,poses,w,h,*,specialist_sample=True):
         c = self.c
         self.frame += 1
         events,paths = [],[]
         active = {}
+        # Skipping a model is neither a negative nor a confirming observation.
+        if not specialist_sample:
+            active.update({k:v for k,v in self.pending.items() if str(k[1]).startswith('W')})
         people = [o for o in tracks if o['name']=='person']
         n = len(people)
         if c.get('pose') and c.get('strikes',True):

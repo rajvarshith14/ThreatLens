@@ -2,7 +2,7 @@
 import json
 import cv2
 import numpy as np
-from . import ROOT
+from . import ROOT,CPU_THREADS
 
 
 class LiteDetector:
@@ -14,7 +14,8 @@ class LiteDetector:
             self.classes.pop('yolov8n-pose.onnx')
         # Pose inference depends on person detections, regardless of JSON key order.
         options=ort.SessionOptions()
-        options.intra_op_num_threads=1
+        options.intra_op_num_threads=CPU_THREADS
+        options.add_session_config_entry('session.intra_op.allow_spinning','0')
         options.inter_op_num_threads=1
         self.networks = {
             name:ort.InferenceSession(str(ROOT/name),options,providers=['CPUExecutionProvider'])

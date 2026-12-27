@@ -12,6 +12,8 @@
 !templates/index.html
 !static/
 !static/*.js
+!static/ort/
+!static/ort/*
 !static/style.css
 **/__pycache__/
 **/*.pyc
