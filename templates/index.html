@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ThreatLens · Operations</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<aside><div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="#5fe0c5" stroke-width="2.6"><path d="M3 13V5H12M24 5H33V13M3 23V31H12M24 31H33V23"/><circle cx="18" cy="18" r="9"/><circle cx="18" cy="18" r="3" fill="#5fe0c5"/></svg>ThreatLens</div>
+<nav id="nav"></nav><footer>Local workstation<br><small>24MPCS-C04 · Vardhaman College</small></footer></aside>
+<main>
+<header><span id="health">Connecting…</span><time id="clock"></time><span id="identity"></span><button onclick="logout()">Sign out</button></header>
+<article>
+<div class="row"><h1 id="title">Overview</h1><button id="sound" onclick="toggleSound()">Sound off</button></div>
+<div id="warning" role="alert"></div>
+<div id="metrics"></div>
+<div id="desk">
+<section id="monitor">
+<div class="row"><h2 id="source">Camera</h2><strong id="status"></strong></div>
+<div class="bar" id="cameraPanel" hidden>
+<label>Camera source <select id="cameraChoice">
+<option value="native">Windows · OpenCV</option>
+<option value="default">This device · Default</option>
+<option value="environment">This device · Rear</option>
+<option value="user">This device · Front</option>
+</select></label>
+<button id="discover" type="button">List cameras</button>
+<button id="applyCamera" class="primary" type="button">Use camera</button>
+<small id="cameraHelp" role="status"></small>
+</div>
+<form id="upload" hidden><input type="file" name="video" required accept="video/*,.avi,.mkv"><button class="primary">Load & play</button></form>
+<form id="library" hidden></form><div id="screen"><img id="feed" alt="Camera or recorded video" hidden><span id="empty">Waiting for frames…</span><span id="hud"></span></div>
+<div id="playback" hidden><input aria-label="Video timeline" type="range" min="0" step=".01" id="seek"><small id="position"></small><div id="markers"></div></div>
+<div class="bar"><button class="primary" id="start" onclick="startSource()">Start</button><button id="pause" onclick="sourceCommand('pause')">Pause</button><button onclick="sourceCommand('stop')">Stop</button><button onclick="startSource()">Restart</button><button onclick="document.querySelector('#screen').requestFullscreen()">Full screen</button></div>
+<div class="bar" id="switches"></div>
+</section>
+<section id="rail"><div class="row"><h2>Recent alerts</h2><button onclick="go(4)">View all</button></div><div id="recent"></div></section>
+</div>
+<div id="view"></div></article></main>
+<dialog id="auth"><div class="brand">ThreatLens</div><h2 id="authTitle"></h2><p>Camera monitoring starts after sign-in. Face masking is enabled by default.</p>
+<form id="login"><label>Operator<input name="name" required autocomplete="username"></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label><button class="primary" id="enter">Sign in</button><p id="loginError"></p></form></dialog>
+<dialog id="detail"><button class="close" onclick="this.parentNode.close()">Close</button><div id="content"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/static/camera.js"></script><script src="/static/main.js"></script></body></html>
+
+

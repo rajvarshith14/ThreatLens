@@ -1,0 +1,14 @@
+**
+!requirements.txt
+!app.py
+!engine/
+!engine/*.py
+!templates/
+!templates/index.html
+!static/
+!static/*.js
+!static/style.css
+!yolov8n.pt
+!yolov8n-pose.pt
+**/__pycache__/
+**/*.pyc
