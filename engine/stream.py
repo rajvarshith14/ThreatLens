@@ -7,6 +7,7 @@ import uuid
 from collections import deque
 
 import cv2
+from . import LITE
 from .store import now
 
 DEFAULTS = dict(camera=0, width=640, size=416, confidence=.4, weapon=.55, stride=1,
@@ -21,8 +22,14 @@ LIMITS = dict(camera=(0,15),width=(320,1920),size=(224,1280),confidence=(.1,.99)
               **{k:(0,100) for k in ('left','top','right','bottom')})
 
 
+if LITE:
+    DEFAULTS.update(width=480,size=320,pre=1,post=2)
+
+
 def validate(data):
     c = DEFAULTS | data
+    if LITE and (c['size']!=320 or c['device']!='cpu' or c['width']>640):
+        raise ValueError('Free mode uses CPU, YOLO size 320, and capture width up to 640.')
     if c.keys() != DEFAULTS.keys() or c['device'] not in ('cpu','0'):
         raise ValueError('Invalid setting or device')
     for k, v in DEFAULTS.items():

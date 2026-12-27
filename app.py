@@ -20,13 +20,16 @@ from werkzeug.security import check_password_hash,generate_password_hash
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
+private_host = os.getenv('THREATLENS_PRIVATE_HOST')
+if private_host and not private_host.endswith('.ts.net'):
+    raise RuntimeError('Expected the full Tailscale hostname without https://')
 host = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
 hosted = bool(host or os.environ.get('RENDER') or os.environ.get('THREATLENS_HOSTED'))
 if hosted and not host:
     raise RuntimeError('Set RENDER_EXTERNAL_HOSTNAME to the public hostname')
 app.config.update(SECRET_KEY=secrets.token_hex(32),SESSION_COOKIE_SAMESITE='Strict',
-                  SESSION_COOKIE_SECURE=hosted,
-                  MAX_CONTENT_LENGTH=4*1024**3,TRUSTED_HOSTS=[host] if hosted else ['127.0.0.1','localhost'],
+                  SESSION_COOKIE_SECURE=hosted or bool(private_host),
+                  MAX_CONTENT_LENGTH=4*1024**3,TRUSTED_HOSTS=[host or private_host] if hosted or private_host else ['127.0.0.1','localhost'],
                   PERMANENT_SESSION_LIFETIME=timedelta(hours=8))
 db = Store()
 monitor = Monitor(db)
@@ -83,8 +86,8 @@ def index():
 
 @app.get('/setup')
 def setup():
-    return dict(first=not hosted and not db.sql('select 1 from users limit 1'),
-                hosted=hosted,user=session.get('user'))
+    return dict(first=not (hosted or private_host) and not db.sql('select 1 from users limit 1'),
+                hosted=hosted or bool(private_host),user=session.get('user'))
 
 
 @app.get('/healthz')
@@ -101,6 +104,8 @@ def create_user(name,password,role):
     db.sql('insert into users values(?,?,?,1)',name,generate_password_hash(password),role)
 
 
+if private_host and not db.sql('select 1 from users limit 1'):
+    raise RuntimeError('Create an administrator on localhost before enabling private access.')
 if hosted and not db.sql('select 1 from users limit 1'):
     create_user(os.environ['THREATLENS_ADMIN'].strip(),os.environ['THREATLENS_PASSWORD'],'Admin')
     db.log('system','Provisioned hosted administrator')
@@ -114,7 +119,7 @@ def login():
             attempts.popleft()
         if len(attempts)>=8:
             raise ValueError('Too many attempts. Wait one minute.')
-        if not hosted and not db.sql('select 1 from users limit 1'):
+        if not (hosted or private_host) and not db.sql('select 1 from users limit 1'):
             create_user(name,password,'Admin')
             db.log(name,'First administrator created')
         rows = db.sql('select * from users where name=? and enabled=1',name)
@@ -165,7 +170,7 @@ def operators():
 @app.post('/control/<action>')
 def control(action):
     with monitor.control:
-        if action=='camera' and hosted:
+        if action=='camera' and (hosted or private_host):
             raise ValueError('Choose a browser camera on this device.')
         if action=='browser':
             label = {'user':'Front','environment':'Rear','device':'Selected'}.get(request.json.get('facing'),'Default')

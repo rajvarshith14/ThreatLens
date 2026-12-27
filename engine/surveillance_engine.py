@@ -1,9 +1,7 @@
 """Local model inference, tracking, redaction and display."""
 import time
-import torch
 import cv2
-from ultralytics import YOLO
-from . import ROOT
+from . import ROOT,LITE
 from .rules import Rules
 
 
@@ -52,6 +50,19 @@ def draw(frame, tracks, c):
 class AdvancedEventSurveillanceEngine:
     def __init__(self, config):
         self.config = config
+        self.networks = {}
+        self.face = cv2.CascadeClassifier(cv2.data.haarcascades+'haarcascade_frontalface_default.xml')
+        if self.face.empty():
+            raise RuntimeError('Face cascade unavailable')
+        if LITE:
+            from .lite import LiteDetector
+            self.lite = LiteDetector(config)
+            self.classes = self.lite.classes
+            self.models = {name:'YOLOv8 ONNX 320, opset 12' for name in self.classes}
+            self.reset()
+            return
+        import torch
+        from ultralytics import YOLO
         if config['device']=='cpu':
             torch.set_num_threads(min(4,torch.get_num_threads()))
         self.models = {}
@@ -70,13 +81,12 @@ class AdvancedEventSurveillanceEngine:
             self.networks[name] = model
             self.models[name] = str((model.ckpt or {}).get('version','unknown'))
         self.classes = {name:list(m.names.values()) for name,m in self.networks.items()}
-        self.face = cv2.CascadeClassifier(cv2.data.haarcascades+'haarcascade_frontalface_default.xml')
-        if self.face.empty():
-            raise RuntimeError('Face cascade unavailable')
         self.reset()
 
     def reset(self):
         self.rules = Rules(self.config)
+        if LITE:
+            self.lite.reset()
         for net in self.networks.values():
             for tracker in getattr(net.predictor, 'trackers', []):
                 tracker.reset()
@@ -88,6 +98,8 @@ class AdvancedEventSurveillanceEngine:
         h,w = frame.shape[:2]
         tracks, masks, poses = [], [], []
         wanted = {k.strip().lower() for k in c['classes'].split(',') if k.strip()}
+        if LITE:
+            tracks,masks,poses = self.lite.predict(frame,t,c,wanted,Rules.weapons)
         for i,(name,net) in enumerate(self.networks.items()):
             if net.task=='pose':
                 if any(o['name']=='person' for o in tracks):
