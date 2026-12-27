@@ -21,3 +21,11 @@ All authenticated operators share one monitoring station, history and source con
 The browser captures approximately ten frames per second or fewer depending on network latency. One request runs at a time. The worker keeps the latest waiting frame. Timestamps are processing times, not synchronized phone sensor times. Quality and FPS depend on CPU, bandwidth and server load. No audio is captured.
 
 Tested using temporary local HTTPS, a narrow Edge viewport and the Windows I2219 virtual camera. Verified browser selection, frame processing, preview rendering, Stop and camera release. Actual Android browser capture, the Linux Docker build, Render networking and cloud performance remain unverified. The container build checks imports and both weights. Validate those checks and retention on a private deployment before operational use.
+
+## Smooth playback
+
+Sign in as administrator in the browser that opens the source. Select This device or a listed browser camera and Use camera, or upload a browser-playable MP4. Click Smooth view · unmasked to display the local source at its own speed with the AI view in the corner. The large image in this mode is unmasked. Only enable it where authorized. Selecting the mode writes an audit event. Switching away, hiding the tab, stopping, or returning to AI view closes the unmasked player. Masked AI preview remains the default. The evidence settings are unchanged.
+
+The local file player's controls affect only what you watch. The analysis timeline and buttons below it control the AI job. Recorded analysis still processes every frame at stride 1. Live analysis takes the newest available sample, so fast events may be missed. The inset may trail the large picture. Display FPS is measured from browser video callbacks. Analysis FPS counts processed frames separately. Remote viewers, Windows OpenCV mode, unsupported codecs, and saved server recordings without a local file use the AI view.
+
+Tested locally on Edge using a 30 FPS research recording. The uploaded video displayed at 30 FPS with analysis measured at 3 FPS. The same video supplied as a browser MediaStream displayed at 30 FPS with analysis measured at 1.7 FPS. This was not a physical phone or a Render performance test. The 108-frame uploaded file completed analysis and produced a possible motion incident and a clip.

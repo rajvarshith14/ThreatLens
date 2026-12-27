@@ -25,7 +25,17 @@
 <small id="cameraHelp" role="status"></small>
 </div>
 <form id="upload" hidden><input type="file" name="video" required accept="video/*,.avi,.mkv"><button class="primary">Load & play</button></form>
-<form id="library" hidden></form><div id="screen"><img id="feed" alt="Camera or recorded video" hidden><span id="empty">Waiting for frames…</span><span id="hud"></span></div>
+<form id="library" hidden></form>
+<div id="smoothBar" class="bar" hidden>
+<button id="smoothToggle" type="button" aria-pressed="false">Smooth view · unmasked</button>
+<small id="smoothInfo">Local preview only. AI and evidence keep their privacy settings.</small>
+</div>
+<div id="screen">
+<video id="smoothVideo" muted playsinline hidden></video>
+<img id="feed" alt="Camera or recorded video" hidden>
+<span id="empty">Waiting for frames…</span><span id="hud"></span>
+<span id="smoothRate" hidden></span><span id="insetLabel" hidden>AI analysis</span>
+</div>
 <div id="playback" hidden><input aria-label="Video timeline" type="range" min="0" step=".01" id="seek"><small id="position"></small><div id="markers"></div></div>
 <div class="bar"><button class="primary" id="start" onclick="startSource()">Start</button><button id="pause" onclick="sourceCommand('pause')">Pause</button><button onclick="sourceCommand('stop')">Stop</button><button onclick="startSource()">Restart</button><button onclick="document.querySelector('#screen').requestFullscreen()">Full screen</button></div>
 <div class="bar" id="switches"></div>
@@ -37,6 +47,6 @@
 <form id="login"><label>Operator<input name="name" required autocomplete="username"></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label><button class="primary" id="enter">Sign in</button><p id="loginError"></p></form></dialog>
 <dialog id="detail"><button class="close" onclick="this.parentNode.close()">Close</button><div id="content"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="/static/camera.js"></script><script src="/static/main.js"></script></body></html>
+<script src="/static/smooth.js"></script><script src="/static/camera.js"></script><script src="/static/main.js"></script></body></html>
 
 

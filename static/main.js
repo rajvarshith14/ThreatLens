@@ -77,7 +77,10 @@ async function sourceCommand(action,body={}){
   if(capture)cameraMessage('Browser camera released.')
   releaseBrowser()
  }
- await api('/control/'+action,body);await tick()
+ const result=await api('/control/'+action,body)
+ if(action==='upload')pickedVideo={file:body.get('video'),run:result.run}
+ if(action==='recording')pickedVideo=null
+ await tick()
 }
 function startSource(){
  if(page===2)return sourceCommand('play')
@@ -92,6 +95,7 @@ async function change(c){
  await tick()
 }
 async function go(i){
+ if(i>2)closeSmooth()
  page=i;offset=0
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.id==='nav'+i))
  $('title').textContent=pages[i];$('view').innerHTML=''
@@ -123,6 +127,7 @@ async function tick(){
  const currentCapture=capture
  data=await api('/api/status')
  const {state:s,config:c,totals:a}=data
+ syncSmooth(s)
  if(currentCapture&&currentCapture===capture&&(s.run!==capture.run||['Stopped','Error'].includes(s.status))){
   releaseBrowser();cameraMessage('Browser camera released.')
  }
@@ -149,6 +154,8 @@ async function tick(){
  $('hud').textContent=data.ready?`${s.resolution}   /   ${s.latency} ms   /   ${(c.blur||!data.admin)?'Masked':'Unmasked'}   /   ${s.frames} frames`:''
  $('empty').textContent=s.error||(s.status==='Stopped'?(page===2?'Select a recording above':'Start the webcam to monitor'):'Waiting for frames…')
  $('hud').hidden=!data.ready
+ if(data.ready&&s.strike_rule&&s.people>=2&&s.frames>6&&s.fps>0&&s.fps<4)$('warning').textContent+=' Low frame rate may miss rapid motions. Try a recorded clip.'
+ if(data.ready)$('hud').textContent+=' / '+(s.poses||0)+' poses'+(s.strike_rule?' / Strike rule on':'')+(s.specialist?' / Gun + knife on':'')
  let show=data.ready
  $('empty').hidden=show;$('feed').hidden=!show
  if(show&&run!==s.run){
@@ -230,22 +237,27 @@ function performancePanel(){
 const table=rows=>rows.length?`<table><tr>${Object.keys(rows[0]).map(k=>`<th>${esc(k)}</th>`).join('')}</tr>${rows.map(r=>`<tr>${Object.values(r).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`:'<p>No records yet.</p>'
 function settings(){
  let c=data.config
- let fields=page===3?{confidence:'General confidence',weapon:'Knife / weapon confidence',classes:'Class filter, comma separated',hold:'Confirmation (s)',crowd:'Crowd size',dwell:'Loitering (s)',unattended:'Unattended (s)',speed:'Fast movement (units/s)',cooldown:'Cooldown (s)',left:'Zone left %',top:'Zone top %',right:'Zone right %',bottom:'Zone bottom %'}:page===10?{camera:'Camera index',width:'Capture width',size:'YOLO image size',stride:'Process every N frames',pre:'Pre-event (s)',post:'Post-event (s)',retention:'Retention (days)'}:{}
- let switches=page===3?{pose:'Pose analysis',zone:'Restricted Zone A'}:page===8?{blur:'Mask preview',protected:'Save masked video copy'}:{}
+ let fields=page===3?{confidence:'General confidence',weapon:'Knife / weapon confidence',weapon_hold:'Specialist confirmation (s)',strike_speed:'Arm speed (torso lengths/s)',classes:'Class filter, comma separated',hold:'Confirmation (s)',crowd:'Crowd size',dwell:'Loitering (s)',unattended:'Unattended (s)',speed:'Fast movement (units/s)',cooldown:'Cooldown (s)',left:'Zone left %',top:'Zone top %',right:'Zone right %',bottom:'Zone bottom %'}:page===10?{camera:'Camera index',width:'Capture width',size:'YOLO image size',stride:'Process every N frames',pre:'Pre-event (s)',post:'Post-event (s)',retention:'Retention (days)'}:{}
+ let switches=page===3?{pose:'Pose analysis',strikes:'Possible strikes',specialist:'Gun and knife model',zone:'Restricted Zone A'}:page===8?{blur:'Mask preview',protected:'Save masked video copy'}:{}
  $('view').innerHTML=`<section><h2>${pages[page]}</h2><p>${page===8?'Raw snapshots and clips remain admin-only. Masked snapshots are always created. Automatic masking can miss faces.':'Changing processing settings stops the current source. Restart it to apply the new values.'}</p>
  <form id="preferences">${Object.entries(fields).map(([k,v])=>`<label>${v}<input name="${k}" type="${typeof c[k]==='number'?'number':'text'}" step="any" value="${esc(c[k])}"></label>`).join('')}
  ${Object.entries(switches).map(([k,v])=>`<label><input type="checkbox" name="${k}" ${c[k]?'checked':''}> ${v}</label>`).join('')}
  ${page===10?`<label>Device (0 for CUDA) ${select('device',['cpu','0'],'',c.device)}</label>`:''}
  ${data.admin?'<button class="primary">Save settings</button>':'<p>Administrator access required to save.</p>'}</form></section>
- ${page===3?`<section><h2>Loaded checkpoints and classes</h2><pre>${esc(JSON.stringify(data.state.classes||'Start monitoring to inspect loaded classes',null,1))}</pre><p>Fight, assault, chase, forced entry and property damage · NOT CONFIGURED</p><p>Firearms · ${Object.values(data.state.classes||{}).flat().some(k=>/^(gun|firearm|pistol|handgun|rifle|shotgun)$/i.test(k))?'Class available':'NOT CONFIGURED'}</p></section>`:''}
+ ${page===3?`<section><h2>Check a picture</h2>
+<p>Test the gun and knife detector with a photo. The server processes the image without saving it as evidence. Use a recorded clip to check motion.</p>
+<form id="photoCheck"><input type="file" required accept="image/jpeg,image/png,image/webp"><button class="primary">Analyze picture</button></form>
+<p id="photoVerdict" role="status"></p><canvas id="photoView" hidden style="max-width:680px"></canvas></section>
+<section><h2>Loaded checkpoints and classes</h2><p>Possible punch-like motion requires two visible poses and rapid arm extension. This rule cannot verify contact or injury.</p><pre>${esc(JSON.stringify(data.state.classes||'Start monitoring to inspect loaded classes',null,1))}</pre><p>Fight, assault, chase, forced entry and property damage · NOT CONFIGURED</p><p>Gun and knife detector · ${data.weapon_available?(c.specialist?'Installed and enabled':'Live detection disabled'):'Missing tinylens.onnx'}</p></section>`:''}
  ${page===10?performancePanel()+'<section><h2>System notifications</h2>'+table(data.system)+'</section>':''}`
+ if($('photoCheck'))$('photoCheck').onsubmit=checkPhoto
  $('preferences').onsubmit=async e=>{
  e.preventDefault();let obj={}
  for(let k of [...Object.keys(fields),...Object.keys(switches),...(page===10?['device']:[])]){
  let input=e.target.elements[k]
  obj[k]=input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:input.value
  }
- await change(obj);toast('Settings saved')
+ await change(obj);settings();toast('Settings saved')
  }
 }
 async function operators(){
@@ -296,3 +308,37 @@ boot()
 
 
 
+
+async function checkPhoto(event){
+ event.preventDefault()
+ const form=event.target, button=form.querySelector('button'), verdict=$('photoVerdict')
+ const canvas=$('photoView'), ctx=canvas.getContext('2d')
+ button.disabled=true
+ canvas.hidden=true
+ verdict.textContent='Checking picture…'
+ try{
+  const image=await createImageBitmap(form.querySelector('input').files[0])
+  const scale=Math.min(1,960/Math.max(image.width,image.height))
+  canvas.width=Math.round(image.width*scale)
+  canvas.height=Math.round(image.height*scale)
+  ctx.drawImage(image,0,0,canvas.width,canvas.height)
+  image.close()
+  const body=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92))
+  const response=await fetch('/photo-check',{method:'POST',headers:{'X-ThreatLens':'local','Content-Type':'image/jpeg'},body})
+  if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'Photo test failed. Check sign-in and server logs.')
+  const {objects,threshold}=await response.json()
+  const labels=[]
+  for(const {name,confidence,box:[x,y,r,b]} of objects){
+   const label='Possible '+name+' '+Math.round(100*confidence)+'%'
+   labels.push(label)
+   ctx.strokeStyle='#ffe36d';ctx.lineWidth=3;ctx.strokeRect(x,y,r-x,b-y)
+   ctx.font='bold 17px sans-serif'
+   const width=ctx.measureText(label).width+10, left=Math.max(0,Math.min(x,canvas.width-width))
+   ctx.fillStyle='#121821';ctx.fillRect(left,Math.max(0,y-24),width,24)
+   ctx.fillStyle='#ffe36d';ctx.fillText(label,left+5,Math.max(18,y-6))
+  }
+  verdict.textContent=labels.join(' · ')||'No gun or knife prediction above '+Math.round(threshold*100)+'%.'
+  canvas.hidden=false
+ }catch(err){verdict.textContent=err.message}
+ finally{button.disabled=false}
+}

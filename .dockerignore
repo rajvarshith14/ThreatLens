@@ -2,6 +2,7 @@
 !requirements.txt
 !requirements-free.txt
 !yolov8n.onnx
+!tinylens.onnx
 !yolov8n-pose.onnx
 !app.py
 !engine/

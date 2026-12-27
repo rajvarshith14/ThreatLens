@@ -10,12 +10,13 @@ import cv2
 from . import LITE
 from .store import now
 
-DEFAULTS = dict(camera=0, width=640, size=416, confidence=.4, weapon=.55, stride=1,
+DEFAULTS = dict(camera=0, width=640, size=416, confidence=.4, weapon=.4, stride=1,
                 device='cpu', overlay=True, boxes=True, labels=True, ids=True,
                 blur=True, protected=True, pose=True, zone=False, left=10, top=10,
                 right=90, bottom=90, dwell=30, crowd=5, hold=1.0, unattended=45,
-                pre=3, post=4, cooldown=10, retention=30, speed=.45, classes='')
-LIMITS = dict(camera=(0,15),width=(320,1920),size=(224,1280),confidence=(.1,.99),
+                pre=3, post=4, cooldown=10, retention=30, speed=.45, classes='',
+                strikes=True,strike_speed=1.65,specialist=True,weapon_hold=.25)
+LIMITS = dict(strike_speed=(.5,6),weapon_hold=(.05,10),camera=(0,15),width=(320,1920),size=(224,1280),confidence=(.1,.99),
               weapon=(.1,.99),stride=(1,10),dwell=(1,7200),crowd=(1,500),
               hold=(.1,30),unattended=(1,7200),pre=(0,20),post=(0,30),
               cooldown=(1,600),retention=(1,3650),speed=(.01,5),
@@ -72,6 +73,8 @@ class Monitor:
         self.config = validate(json.loads(rows[0]['data']) if rows else {})
         self.control = threading.RLock()
         self.worker = self.file = self.jpeg = self.browser = None
+        self.preview_changed = threading.Condition()
+        self.sequence = 0
         self.state = dict(status='Stopped', live=False, source='', ai='Idle')
         self.last_seen = time.monotonic()
 
@@ -171,7 +174,10 @@ class Monitor:
                 frames += 1
                 display = self.config
                 result = engine.process_frame(frame, t, display)
-                self.jpeg = (result['preview'], result['protected'], display['blur'])
+                with self.preview_changed:
+                    self.jpeg = (result['preview'], result['protected'], display['blur'])
+                    self.sequence += 1
+                    self.preview_changed.notify_all()
                 ticks.append(time.monotonic())
                 fps = round((len(ticks)-1)/max(.001,ticks[-1]-ticks[0]),1)
                 h,w = frame.shape[:2]
@@ -202,6 +208,8 @@ class Monitor:
                 s.update(status='Stopped')
             if live or s['status']=='Error':
                 self.jpeg = None
+            with self.preview_changed:
+                self.preview_changed.notify_all()
             s.update(fps=0, ai='Idle' if s['status']!='Error' else 'Stopped')
             try:
                 if evidence:

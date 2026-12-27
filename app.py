@@ -10,6 +10,7 @@ from datetime import datetime,timedelta
 from pathlib import Path
 
 from engine.store import Store,now
+from engine import ROOT
 from engine.browser_camera import BrowserCamera,MAX_BYTES
 from engine.stream import Monitor,validate
 from engine.evidence import digest
@@ -211,7 +212,7 @@ def control(action):
         else:
             abort(404)
         db.log(g.user,action,after=monitor.state['source'])
-    return dict(ok=True)
+        return dict(ok=True,run=monitor.state.get('run'))
 
 
 @app.post('/camera/frame')
@@ -232,11 +233,43 @@ def browser_frame():
 
 @app.get('/camera/preview')
 def preview():
-    pair=monitor.jpeg
-    if not pair:
+    last=request.args.get('after',-1,type=int)
+    run=request.args.get('run')
+    with monitor.preview_changed:
+        if last==monitor.sequence and monitor.state['status']=='Running':
+            monitor.preview_changed.wait_for(lambda: monitor.sequence!=last or
+                monitor.state['status']!='Running',timeout=.8)
+        pair=monitor.jpeg
+        sequence=monitor.sequence
+    if not pair or last==sequence or (run and run!=monitor.state.get('run')):
         return '',204
     return Response(pair[0 if pair[2] or (g.admin and not monitor.config['blur']) else 1],
-                    mimetype='image/jpeg')
+                    mimetype='image/jpeg',headers={'X-Preview-Sequence':str(sequence)})
+
+
+@app.post('/source-view')
+def source_view():
+    admin()
+    if request.json.get('run')!=monitor.state.get('run') or not monitor.state.get('run'):
+        abort(409)
+    db.log(g.user,'Local unmasked preview',after=monitor.state['source'])
+    return dict(ok=True)
+
+
+@app.post('/photo-check')
+def photo_check():
+    from engine.weapons import Weapons
+    if request.mimetype!='image/jpeg' or not request.content_length or request.content_length>MAX_BYTES:
+        raise ValueError('Use a JPEG frame up to 1 MiB')
+    reader=BrowserCamera(None,'Photo check')
+    reader.push(request.get_data(cache=False))
+    ok,frame=reader.read()
+    if not ok:
+        raise ValueError('Unreadable photo')
+    threshold=monitor.config['weapon']
+    detections=Weapons().predict(frame,threshold)
+    db.log(g.user,'Photo check',after=len(detections))
+    return dict(objects=detections,threshold=threshold)
 
 
 @app.get('/recordings')
@@ -292,6 +325,7 @@ def status():
         count(*) filter(where status not like '%by operator') active from incidents""")[0]
     return dict(user=g.user,admin=g.admin,state=monitor.state.copy(),config=monitor.config,
                 totals=totals,ready=monitor.jpeg is not None,recording=bool(monitor.file),
+                weapon_available=(ROOT/'tinylens.onnx').is_file(),
                 cpu=psutil.cpu_percent(),ram=psutil.virtual_memory().percent,
                 free=round(shutil.disk_usage(db.root).free/1024**3,2),
                 usage=db.sql('select coalesce(sum(size),0) n from files')[0]['n'],

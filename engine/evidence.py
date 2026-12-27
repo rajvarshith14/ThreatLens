@@ -74,7 +74,11 @@ class Collector:
                         json.dumps(metadata),'Possible incident','','Collecting')
             entries.append((metadata,stamp))
         try:
-            ok,raw = cv2.imencode('.png',frame,[cv2.IMWRITE_PNG_COMPRESSION,1])
+            # Fast lossless buffer for webcam-size frames. Keep PNG compression
+            # for large frames or long windows to preserve the pre-event span.
+            fast = frame.nbytes * max(1,self.c['pre']+self.c['post']) * 20 < 160*1024**2
+            ok,raw = (cv2.imencode('.bmp',frame) if fast else
+                      cv2.imencode('.png',frame,[cv2.IMWRITE_PNG_COMPRESSION,1]))
             if not ok:
                 raise OSError('Frame encoding failed')
             row = (t,raw.tobytes(),result['annotated'],result['protected'])
@@ -104,6 +108,11 @@ class Collector:
             for name,data,private in [('snapshot.png',row[1],True),('privacy.jpg',row[3],False)]:
                 try:
                     path = directory/name
+                    if private and fast:
+                        ok,snapshot=cv2.imencode('.png',frame,[cv2.IMWRITE_PNG_COMPRESSION,1])
+                        if not ok:
+                            raise OSError('PNG encoding failed')
+                        data=snapshot.tobytes()
                     path.write_bytes(data)
                     register(self.db,key,path,private)
                 except Exception as e:

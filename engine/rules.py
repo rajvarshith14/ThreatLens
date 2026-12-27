@@ -1,6 +1,7 @@
 """Rules use source seconds and normalized image coordinates."""
 import math
 from collections import deque
+from .strikes import Strikes
 
 
 def torso(box, poses):
@@ -28,6 +29,7 @@ class Rules:
         self.sent = {}
         self.counts = deque()
         self.frame = 0
+        self.strikes = Strikes()
 
     def update(self,t,tracks,poses,w,h):
         c = self.c
@@ -36,6 +38,8 @@ class Rules:
         active = {}
         people = [o for o in tracks if o['name']=='person']
         n = len(people)
+        if c.get('pose') and c.get('strikes',True):
+            events.extend(self.strikes.update(t,people,poses,self.frame,c))
         density = sum((r-x)*(b-y) for x,y,r,b in (o['box'] for o in people))/(w*h)
 
         def signal(category,severity,reason,obj=None,delay=None):
@@ -83,7 +87,7 @@ class Rules:
                             'Possible firearm visible')
                 overlap = [a['id'] for a in people if a['box'][0]<(x+r)/2<a['box'][2]
                            and a['box'][1]<(y+b)/2<a['box'][3]]
-                signal(category,'Critical',f'{name} detected across frames. Overlapping person tracks {overlap}. Possession unverified.',o)
+                signal(category,'Critical',f'{name} detected across frames. A photo or screen may trigger this alert. Overlapping person tracks {overlap}. Possession unverified.',o,c.get('weapon_hold',.25) if o['model']=='tinylens.onnx' else None)
             if name in ('backpack','suitcase','handbag'):
                 nearby = any(math.dist(p,((a['box'][0]+a['box'][2])/2/w,a['box'][3]/h))<.22 for a in people)
                 if nearby or math.dist(p,m.get('fixed',p))>.03:

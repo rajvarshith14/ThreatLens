@@ -3,6 +3,7 @@ import time
 import cv2
 from . import ROOT,LITE
 from .rules import Rules
+from .weapons import Weapons, NAME
 
 
 def jpeg(image):
@@ -50,6 +51,7 @@ def draw(frame, tracks, c):
 class AdvancedEventSurveillanceEngine:
     def __init__(self, config):
         self.config = config
+        self.specialist = Weapons() if config['specialist'] and (ROOT/NAME).is_file() else None
         self.networks = {}
         self.face = cv2.CascadeClassifier(cv2.data.haarcascades+'haarcascade_frontalface_default.xml')
         if self.face.empty():
@@ -85,6 +87,10 @@ class AdvancedEventSurveillanceEngine:
 
     def reset(self):
         self.rules = Rules(self.config)
+        if self.specialist:
+            self.specialist.reset()
+            self.classes[NAME]=['gun','knife']
+            self.models[NAME]='tinylens/weapon-detector-small fdc931a INT8'
         if LITE:
             self.lite.reset()
         for net in self.networks.values():
@@ -121,6 +127,8 @@ class AdvancedEventSurveillanceEngine:
                     continue
                 key = f'{i}-{int(box.id.item())}' if box.id is not None else ''
                 tracks.append(dict(id=key,name=label,confidence=conf,box=(x,y,r,b),model=name))
+        if self.specialist and (not wanted or wanted.intersection({'gun','knife'})):
+            self.specialist.merge(frame,t,tracks,c,wanted)
         latency = round((time.perf_counter()-start)*1000,1)
         gray = cv2.cvtColor(frame,cv2.COLOR_BGR2GRAY)
         faces = self.face.detectMultiScale(gray,1.15,5,minSize=(24,24))
@@ -134,7 +142,8 @@ class AdvancedEventSurveillanceEngine:
                 masks.append((x-radius,y-radius,x+radius,y+radius))
         protected = mask(frame,masks)
         events,paths,stats = self.rules.update(t,tracks,poses,w,h)
-        stats.update(latency=latency,faces=len(faces))
+        stats.update(latency=latency,faces=len(faces),poses=len(poses),
+                     specialist=bool(self.specialist),strike_rule=bool(c['strikes'] and c['pose']))
         for event in events:
             event.update(models=self.models,detections=tracks,settings=c)
         annotated = draw(frame,tracks,dict(c,overlay=True,boxes=True,ids=True,labels=True))

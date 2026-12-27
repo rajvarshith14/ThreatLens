@@ -1,6 +1,7 @@
 // Capture only on explicit selection. Never request audio or attach raw frames to the dashboard.
 let hostedMode=false, capture=null, opening=false, previewURL='', previewRun='', generation=0
 function releaseBrowser(){
+ closeSmooth()
  generation++
  const old=capture
  capture=null
@@ -69,7 +70,7 @@ async function openBrowserCamera(){
   const value=$('cameraChoice').value
   const specific=value.startsWith('device:')
   const facing=specific?'device':value
-  const constraints={width:{ideal:Math.min(1280,data.config.width)},height:{ideal:480},frameRate:{ideal:15}}
+  const constraints={width:{ideal:Math.min(1280,data.config.width)},height:{ideal:480},frameRate:{ideal:30}}
   if(specific)constraints.deviceId={exact:value.slice(7)}
   else if(value!=='default')constraints.facingMode={ideal:value}
   if(data.state.live&&!data.state.browser)await api('/control/stop',{})
@@ -102,6 +103,7 @@ async function openBrowserCamera(){
 }
 async function sendFrame(state){
  if(capture!==state)return
+ const start=performance.now()
  const {canvas,context,video}=state
  try{
   const scale=Math.min(canvas.width/video.videoWidth,canvas.height/video.videoHeight)
@@ -113,27 +115,30 @@ async function sendFrame(state){
   const response=await fetch('/camera/frame',{method:'POST',body:jpeg,signal:state.controller.signal,
     headers:{'X-ThreatLens':'local','X-Camera-Key':state.key,'Content-Type':'image/jpeg'}})
   if(!response.ok)throw Error(response.status===409?'Another source took over.':'Camera upload stopped. Check the connection and restart.')
-  if(capture===state)state.timer=setTimeout(()=>sendFrame(state),95)
+  if(capture===state)state.timer=setTimeout(()=>sendFrame(state),Math.max(0,80-(performance.now()-start)))
  }catch(e){
   if(capture===state){releaseBrowser();cameraMessage(e.message)}
  }
 }
-async function refreshPreview(id){
+async function refreshPreview(id,after=-1){
  if(previewRun!==id)return
+ let delay=120
  try{
-  const response=await fetch('/camera/preview',{cache:'no-store'})
+  const response=await fetch('/camera/preview?run='+encodeURIComponent(id)+'&after='+after,{cache:'no-store'})
   if(response.status===200){
    const blob=await response.blob()
    if(previewRun!==id)return
    const previous=previewURL
    previewURL=URL.createObjectURL(blob)
    $('feed').src=previewURL
+   after=Number(response.headers.get('X-Preview-Sequence'))
+   delay=0
    if(previous)URL.revokeObjectURL(previous)
   }
  }catch{
   cameraMessage('Preview interrupted. Retrying…')
  }finally{
-  if(previewRun===id)setTimeout(()=>refreshPreview(id),150)
+  if(previewRun===id)setTimeout(()=>refreshPreview(id,after),delay)
  }
 }
 function stopPreview(){

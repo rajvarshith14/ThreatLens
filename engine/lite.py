@@ -7,11 +7,19 @@ from . import ROOT
 
 class LiteDetector:
     def __init__(self, config):
+        import onnxruntime as ort
         cv2.setNumThreads(1)
         self.classes = json.loads((ROOT/'engine/classes.json').read_text())
         if not config['pose']:
             self.classes.pop('yolov8n-pose.onnx')
-        self.networks = {name:cv2.dnn.readNetFromONNX(str(ROOT/name)) for name in self.classes}
+        # Pose inference depends on person detections, regardless of JSON key order.
+        options=ort.SessionOptions()
+        options.intra_op_num_threads=1
+        options.inter_op_num_threads=1
+        self.networks = {
+            name:ort.InferenceSession(str(ROOT/name),options,providers=['CPUExecutionProvider'])
+            for name in sorted(self.classes,key=lambda n:'pose' in n)
+        }
         self.reset()
 
     def reset(self):
@@ -51,8 +59,7 @@ class LiteDetector:
             pose = 'pose' in name
             if pose and not any(obj['name']=='person' for obj in tracks):
                 continue
-            net.setInput(blob)
-            rows=net.forward()[0].T
+            rows=net.run(None,{'images':blob})[0][0].T
             scores=rows[:,4:5 if pose else 84]
             threshold=.25 if pose else min(c['confidence'],c['weapon'])
             candidates=np.where(scores.max(1)>=threshold)[0]
